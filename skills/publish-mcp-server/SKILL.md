@@ -106,19 +106,53 @@ those regardless of what's answered here.
 
 ---
 
-## Step 1 — Bump the version
+## Step 1 — Bump the version, commit, and tag
 
 Using the semver level determined in Step 0 (and confirmed in the gate,
-if it wasn't obvious), bump `version` in `package.json` accordingly. If
-the package also ships a `server.json` (used by the official MCP
-Registry), bump its `version` field *and* the matching
-`packages[].version` field to the same value — the registry rejects a
-`server.json` whose version doesn't match what npm actually has.
+if it wasn't obvious):
+
+**If the package does *not* ship a `server.json`**, `npm version` does the
+whole job in one command — bump, commit, and tag together (requires a
+clean working tree, which it enforces itself):
+
+```bash
+npm version <patch|minor|major>   # bumps package.json, commits "vX.Y.Z", tags vX.Y.Z
+```
+
+**If the package *does* ship a `server.json`** (used by the official MCP
+Registry), `npm version`'s auto-commit won't pick that file up, and it
+refuses to run at all against a dirty tree — so do it manually instead of
+fighting the tool:
+
+```bash
+# bump `version` in package.json AND server.json's version field
+# (and the matching packages[].version field) to the same value —
+# the registry rejects a server.json whose version doesn't match npm
+git add package.json package-lock.json server.json
+git commit -m "vX.Y.Z"
+git tag "vX.Y.Z"
+```
+
+Either way, push the commit and the tag before moving to Step 2 — the tag
+should point at exactly what gets published, not at something committed
+after the fact:
+
+```bash
+git push && git push --tags
+```
+
+**Out of scope, on purpose:** this skill creates a git tag but not a
+GitHub Release. If your workflow wants one, run something like
+`gh release create vX.Y.Z --generate-notes` yourself afterward — release
+notes are a separate, more editorial step this skill won't presume to
+write for you.
 
 If step 0 revealed a sync step (e.g. a monorepo package copied into a
-separate release repo), do that sync now, from source of truth to release
-location — build first, then copy/commit/push. Don't invent file lists;
-copy whatever step 0 showed you actually gets synced.
+separate release repo), do the sync — and the commit+tag+push above — in
+the release repo (the one Step 0 established as where `npm publish`
+actually runs from), not the monorepo. Build first, then copy/commit/push.
+Don't invent file lists; copy whatever step 0 showed you actually gets
+synced.
 
 ## Step 2 — Publish to npm
 
@@ -278,8 +312,10 @@ awesome-mcp-servers submission details.
 2. Consolidated gate (end of step 0): scope, semver level (if not already
    settled), registry login method, transport (if not already settled),
    and go-ahead — asked once, together.
-3. Bump `version` using the semver level from the gate, and `server.json`
-   if present; sync if step 0 showed a sync step exists.
+3. Bump `version` using the semver level from the gate (`npm version`, or
+   manual bump + commit + tag if `server.json` is present), sync if step 0
+   showed a sync step exists, then push the commit and the tag. (A
+   GitHub Release is a deliberate non-goal — do that separately if wanted.)
 4. Pre-flight checks (build happens here, once), then `npm publish`
    (no rebuild), then verify with `npm view <package-name> version` —
    don't take a clean exit as proof.
