@@ -28,13 +28,15 @@ not as settled conclusions.
 1. **Where does `npm publish` actually run from?** Find the package's
    `package.json` and check its `repository.url`. Compare that to
    `git remote -v` in the current checkout.
-   - **Heuristic, not proof:** if they match (or there's no `repository`
-     field), that's evidence — not confirmation — of a single-repo setup.
-     A mismatch is the same: suggestive of a mirror/sync setup, not proof
-     one exists (the field could just be stale or wrong). Either way,
-     **ask the user** to confirm the actual release flow rather than
-     concluding it from this signal alone — don't invent a mirror-sync
-     step that doesn't exist, and don't skip one that does.
+   - **Heuristic, not proof:** a match (or no `repository` field) is
+     evidence — not confirmation — of a single-repo setup; a mismatch is
+     evidence, not proof, of a mirror/sync setup (the field could just be
+     stale or wrong). If the result is a mismatch, or anything else about
+     the setup is unclear, **stop here and ask the user to confirm the
+     actual release flow before proceeding to Step 1** — don't invent a
+     mirror-sync step that doesn't exist, and don't skip one that does.
+     Only proceed without asking when the match is clean *and* step 0.2/0.3
+     below don't surface anything contradicting it.
 2. **Is there existing release documentation?** Check the package's own
    `README.md`, a `CONTRIBUTING.md`, or a `docs/` folder for anything
    describing how past releases were done. Trust that over any assumption.
@@ -47,12 +49,14 @@ Only proceed to the steps below once you know: which directory to publish
 from, whether any sync/build step precedes it, and what the current live
 version is.
 
-**Before running any actual publish command in steps 2–4, confirm with the
-user first.** These are public, hard-to-reverse actions — npm blocks
-unpublishing a version after 72 hours, and MCP Registry/Smithery listings
-have no clean delete either. Don't fire `npm publish` /
-`mcp-publisher publish` / `smithery mcp publish` on the user's behalf
-without an explicit go-ahead for *this* release.
+**Stop here and get explicit go-ahead from the user before running any
+publish command in steps 2–4** (`npm publish`, `mcp-publisher publish`,
+`smithery mcp publish`). Do not treat a general "publish this" request as
+blanket approval to run all three unattended — these are public,
+hard-to-reverse actions (npm blocks unpublishing a version after 72 hours;
+MCP Registry/Smithery listings have no clean delete either), so get the
+go-ahead for *this specific release* and then proceed; don't ask and then
+run the commands regardless of the answer.
 
 ---
 
@@ -78,11 +82,11 @@ assuming the command will just work:
 npm whoami   # errors if not logged in
 ```
 
-If that errors, the user needs to log in first (`npm login`, or
-`npm adduser` for a new account) or have a valid auth token configured
+If that errors, **stop here and tell the user to log in** (`npm login`,
+or `npm adduser` for a new account) or configure a valid auth token
 (`NPM_TOKEN` env var / `.npmrc` `//registry.npmjs.org/:_authToken=...`,
-common in CI). This is an interactive/credential step — don't attempt it
-on the user's behalf silently; surface it and let them authenticate.
+common in CI) — do not attempt to authenticate on their behalf. Wait for
+them to confirm they're logged in before running `npm publish`.
 
 From the directory established in step 0:
 
@@ -97,20 +101,22 @@ needed. Scoped packages (`@org/name`) meant to be public need
 
 ## Step 3 — Publish to the official MCP Registry
 
-Only do this if the package ships a `server.json` and the user actually
-wants it listed there — don't assume every MCP server needs registry
-listing.
+Not every MCP server needs registry listing. If it's unclear whether the
+user wants this, **stop here and ask before doing any of the below.**
 
 One-time setup: install the `mcp-publisher` CLI. It supports more than one
 login method (`mcp-publisher login --help` lists them) — GitHub is the
-common case and the one shown below, but don't assume it's the one this
-user wants without checking. Login is an interactive flow (device-code for
-GitHub) — it prints a URL/code and blocks until the user approves it in a
-browser. Don't assume a prior login is still valid, and don't try to
-complete the browser approval on the user's behalf; just run the command
-and let them finish it. (**Observed, not a documented guarantee:** the
-GitHub JWT has been seen to expire after ~1hr — treat that as a rough
-signal for when to expect re-login, not a hard number to code against.)
+common case and the one shown below. If the user hasn't said which method
+applies, **stop and ask which login method to use** before running the
+command below. Login is an interactive flow (device-code for GitHub) — it
+prints a URL/code and blocks until the user approves it in a browser.
+Don't assume a prior login is still valid, and don't try to complete the
+browser approval on the user's behalf — run the command, then **wait for
+the user to confirm they've completed the browser approval** before
+moving on to `mcp-publisher publish`. (**Observed, not a documented
+guarantee:** the GitHub JWT has been seen to expire after ~1hr — treat
+that as a rough signal for when to expect re-login, not a hard number to
+code against.)
 
 ```bash
 mcp-publisher login github        # device-code flow, ~1hr JWT lifetime
@@ -140,8 +146,8 @@ mcp-publisher publish
 
 ## Step 4 — Publish/update on Smithery
 
-Only do this if the user wants Smithery listed — confirm before spending
-effort on it.
+If it's unclear whether the user wants Smithery listed, **stop here and
+ask before spending effort on it.**
 
 Smithery's `mcp publish` command only accepts a URL (hosted/remote
 servers) or an **MCPB bundle** — never a raw `npx` command.
@@ -155,8 +161,10 @@ smithery mcp publish https://your-server-url
 ```
 
 Only fall through to MCPB packaging below if the server is genuinely local
-stdio (spawned via `npx`/`node`, no public URL). Don't assume stdio just
-because that's the common case in older docs — ask if it's unclear.
+stdio (spawned via `npx`/`node`, no public URL). If the transport isn't
+clear from step 0, **stop here and ask the user which one applies before
+picking a path** — don't default to stdio just because it's the common
+case in older docs.
 
 For a local stdio server, package it as `.mcpb` first:
 
@@ -186,9 +194,11 @@ npx @anthropic-ai/mcpb pack . <package-name>.mcpb
 `smithery auth login` opens a browser-based login (not device-code) and
 blocks until the user completes it there — same rule as npm/mcp-publisher:
 don't assume a session from an earlier run is still valid, and don't try
-to complete the browser step yourself. Run it, let the user finish it,
-then note the printed "Namespace" (org-scoped) — publish needs
-`<namespace>/<name>`, not just the package name:
+to complete the browser step yourself. Run it, then **stop and wait for
+the user to confirm they've finished the browser login** before running
+`smithery mcp publish` — note the printed "Namespace" (org-scoped) along
+the way, since publish needs `<namespace>/<name>`, not just the package
+name:
 
 ```bash
 smithery auth login
@@ -207,8 +217,9 @@ assuming a failed publish.
 
 ## Step 5 — Other listings (one-time, not per-release, and optional)
 
-Only pursue these if the user actually asks for broader listing — they're
-not part of a routine release:
+**Stop — do not pursue any of these unless the user has explicitly asked
+for broader listing.** They're not part of a routine release, so treat
+silence on this as "no," not as implied consent:
 
 - **PulseMCP** — no action needed if already on the official MCP Registry
   (step 3); it syncs from there on its own schedule.
