@@ -45,6 +45,13 @@ Only proceed to the steps below once you know: which directory to publish
 from, whether any sync/build step precedes it, and what the current live
 version is.
 
+**Before running any actual publish command in steps 2–4, confirm with the
+user first.** These are public, hard-to-reverse actions — npm blocks
+unpublishing a version after 72 hours, and MCP Registry/Smithery listings
+have no clean delete either. Don't fire `npm publish` /
+`mcp-publisher publish` / `smithery mcp publish` on the user's behalf
+without an explicit go-ahead for *this* release.
+
 ---
 
 ## Step 1 — Bump the version
@@ -92,9 +99,12 @@ Only do this if the package ships a `server.json` and the user actually
 wants it listed there — don't assume every MCP server needs registry
 listing.
 
-One-time setup: install the `mcp-publisher` CLI. Login is a device-code
-flow — it prints a URL/code and blocks until the user approves it in a
-browser. Don't assume a prior login is still valid (the JWT is only
+One-time setup: install the `mcp-publisher` CLI. It supports more than one
+login method (`mcp-publisher login --help` lists them) — GitHub is the
+common case and the one shown below, but don't assume it's the one this
+user wants without checking. Login is an interactive flow (device-code for
+GitHub) — it prints a URL/code and blocks until the user approves it in a
+browser. Don't assume a prior login is still valid (the GitHub JWT is only
 ~1hr-lived) and don't try to complete the browser approval on the user's
 behalf; just run the command and let them finish it:
 
@@ -127,8 +137,21 @@ Only do this if the user wants Smithery listed — confirm before spending
 effort on it.
 
 Smithery's `mcp publish` command only accepts a URL (hosted/remote
-servers) or an **MCPB bundle** — never a raw `npx` command. For a local
-stdio server, package it as `.mcpb` first:
+servers) or an **MCPB bundle** — never a raw `npx` command.
+
+**Check the server's actual transport before picking a path** (step 0
+territory, revisited here): if the server already runs as a hosted remote
+HTTP endpoint, publish that URL directly and skip bundling entirely —
+
+```bash
+smithery mcp publish https://your-server-url
+```
+
+Only fall through to MCPB packaging below if the server is genuinely local
+stdio (spawned via `npx`/`node`, no public URL). Don't assume stdio just
+because that's the common case in older docs — ask if it's unclear.
+
+For a local stdio server, package it as `.mcpb` first:
 
 ```bash
 # one-time installs
