@@ -94,8 +94,31 @@ copy whatever step 0 showed you actually gets synced.
 
 ## Step 2 — Publish to npm
 
-`npm publish` requires an authenticated npm session — check this before
-assuming the command will just work:
+**Pre-flight checks — run these before the auth check below, and before
+`npm publish` itself:**
+
+```bash
+git status          # working tree should be clean
+npm run build        # if the package defines a build script — must succeed
+npm test             # if the package defines a test script — must pass
+npm run lint         # if the package defines a lint script — must pass
+npm pack --dry-run   # preview exactly what would be published, without publishing
+```
+
+- **`git status`** — uncommitted changes mean the tarball you're about to
+  publish won't match what's in version control. If it's dirty, **stop and
+  ask** whether to commit first; don't publish out of sync with git.
+- **`npm test` / `npm run lint`** — only run these if `package.json`'s
+  `scripts` actually defines them; don't invent a command that doesn't
+  exist. If either fails, **stop — don't publish on red.**
+- **`npm pack --dry-run`** — lists every file that would actually ship.
+  Read the output, not just the exit code: check for a missing `dist/`
+  (forgot to build), an accidentally-included `.env`/`node_modules`/`.git`,
+  or anything the package's `files` field should have excluded.
+
+Only move on to the auth check and `npm publish` once all of the above
+pass. `npm publish` requires an authenticated npm session — check this
+before assuming the command will just work:
 
 ```bash
 npm whoami   # errors if not logged in
