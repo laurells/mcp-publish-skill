@@ -6,7 +6,7 @@ description: >-
   Trigger phrases — "publish the mcp server", "release a new mcp version",
   "deploy the mcp server", "ship an mcp update", "list my mcp server on the
   registry".
-version: 3.0.0
+version: 3.1.0
 ---
 
 # Publish an MCP server
@@ -122,24 +122,34 @@ npm version <patch|minor|major>   # bumps package.json, commits "vX.Y.Z", tags v
 **If the package *does* ship a `server.json`** (used by the official MCP
 Registry), `npm version`'s auto-commit won't pick that file up, and it
 refuses to run at all against a dirty tree — so do it manually instead of
-fighting the tool:
+fighting the tool. Regenerate the lockfile too, not just `package.json` —
+a hand-edited version bump leaves `package-lock.json`'s own version field
+stale unless something re-syncs it:
 
 ```bash
 # bump `version` in package.json AND server.json's version field
 # (and the matching packages[].version field) to the same value —
 # the registry rejects a server.json whose version doesn't match npm
+npm install --package-lock-only   # syncs package-lock.json's version to match
 git add package.json package-lock.json server.json
 git commit -m "vX.Y.Z"
 git tag "vX.Y.Z"
 ```
 
-Either way, push the commit and the tag before moving to Step 2 — the tag
-should point at exactly what gets published, not at something committed
-after the fact:
+**Either way** (whichever path above applies), push the **commit** now —
+that's cheap to correct later if something's off. **Don't push the tag
+yet**, even though `npm version` already created it locally:
 
 ```bash
-git push && git push --tags
+git push
 ```
+
+Hold `git push --tags` (or `git push origin "vX.Y.Z"`) until Step 2 below
+confirms the npm publish actually succeeded. A tag that's already been
+pushed for a version that never made it to npm is a mess to clean up —
+deleting a pushed tag is a disruptive, hard-to-reverse action in its own
+right — so the fix is simply not pushing it until it's earned. The tag
+push happens at the end of Step 2's verify block.
 
 **Out of scope, on purpose:** this skill creates a git tag but not a
 GitHub Release. If your workflow wants one, run something like
@@ -148,11 +158,11 @@ notes are a separate, more editorial step this skill won't presume to
 write for you.
 
 If step 0 revealed a sync step (e.g. a monorepo package copied into a
-separate release repo), do the sync — and the commit+tag+push above — in
-the release repo (the one Step 0 established as where `npm publish`
-actually runs from), not the monorepo. Build first, then copy/commit/push.
-Don't invent file lists; copy whatever step 0 showed you actually gets
-synced.
+separate release repo), do the sync — and the commit+tag+commit-push
+above — in the release repo (the one Step 0 established as where
+`npm publish` actually runs from), not the monorepo. Build first, then
+copy/commit/push. Don't invent file lists; copy whatever step 0 showed
+you actually gets synced.
 
 ## Step 2 — Publish to npm
 
@@ -201,6 +211,17 @@ step done once it matches. If `npm publish` failed instead, see
 `references/npm-publish.md` for the error table (403 duplicate version,
 402 payment required, EOTP, collaborator/403, 401 — each has a distinct,
 non-interchangeable recovery).
+
+**Now — and only now — push the tag from Step 1:**
+
+```bash
+git push origin "vX.Y.Z"
+```
+
+This is the point the tag stops being provisional. If `npm publish`
+failed above, don't push the tag — fix the failure, and if the fix
+changes the version number, the old local tag is now wrong too (delete
+and recreate it locally, at the new version, before eventually pushing).
 
 ## Step 3 — Publish to the official MCP Registry
 
@@ -313,12 +334,15 @@ awesome-mcp-servers submission details.
    settled), registry login method, transport (if not already settled),
    and go-ahead — asked once, together.
 3. Bump `version` using the semver level from the gate (`npm version`, or
-   manual bump + commit + tag if `server.json` is present), sync if step 0
-   showed a sync step exists, then push the commit and the tag. (A
-   GitHub Release is a deliberate non-goal — do that separately if wanted.)
+   manual bump + `npm install --package-lock-only` + commit + tag if
+   `server.json` is present), sync if step 0 showed a sync step exists.
+   Push the commit now; **hold the tag push** until publish is verified.
+   (A GitHub Release is a deliberate non-goal — do that separately if
+   wanted.)
 4. Pre-flight checks (build happens here, once), then `npm publish`
    (no rebuild), then verify with `npm view <package-name> version` —
-   don't take a clean exit as proof.
+   only once that's confirmed, push the tag. Don't push a tag for a
+   version that didn't actually make it to npm.
 5. If Registry was in scope: dry-run, check the registry API *before*
    deciding whether to run the plain `publish`, then verify again after.
 6. If Smithery was in scope and it's local stdio: load
