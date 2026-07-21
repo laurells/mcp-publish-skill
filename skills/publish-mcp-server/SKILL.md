@@ -1,6 +1,13 @@
 ---
 name: publish-mcp-server
-description: Use when publishing or re-publishing a version of an MCP server that lives inside a private monorepo but ships from a separate public mirror repo — bumping its version, syncing the monorepo source into the public mirror, and pushing the release to npm, the official MCP Registry, and Smithery. Trigger phrases: "publish the mcp server", "release a new mcp version", "deploy the mcp server", "ship an mcp update", "sync the mcp mirror repo", "bump the mcp server version".
+description: >-
+  Use when publishing or re-publishing a version of an MCP server that lives
+  inside a private monorepo but ships from a separate public mirror repo —
+  bumping its version, syncing the monorepo source into the public mirror,
+  and pushing the release to npm, the official MCP Registry, and Smithery.
+  Trigger phrases — "publish the mcp server", "release a new mcp version",
+  "deploy the mcp server", "ship an mcp update", "sync the mcp mirror repo",
+  "bump the mcp server version".
 version: 1.0.0
 ---
 
