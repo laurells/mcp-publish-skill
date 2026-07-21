@@ -62,6 +62,19 @@ copy whatever step 0 showed you actually gets synced.
 
 ## Step 2 — Publish to npm
 
+`npm publish` requires an authenticated npm session — check this before
+assuming the command will just work:
+
+```bash
+npm whoami   # errors if not logged in
+```
+
+If that errors, the user needs to log in first (`npm login`, or
+`npm adduser` for a new account) or have a valid auth token configured
+(`NPM_TOKEN` env var / `.npmrc` `//registry.npmjs.org/:_authToken=...`,
+common in CI). This is an interactive/credential step — don't attempt it
+on the user's behalf silently; surface it and let them authenticate.
+
 From the directory established in step 0:
 
 ```bash
