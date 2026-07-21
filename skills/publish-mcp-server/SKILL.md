@@ -92,11 +92,20 @@ Only do this if the package ships a `server.json` and the user actually
 wants it listed there — don't assume every MCP server needs registry
 listing.
 
-One-time setup: install the `mcp-publisher` CLI. Then, from the directory
-containing `server.json` (it reads from the current directory):
+One-time setup: install the `mcp-publisher` CLI. Login is a device-code
+flow — it prints a URL/code and blocks until the user approves it in a
+browser. Don't assume a prior login is still valid (the JWT is only
+~1hr-lived) and don't try to complete the browser approval on the user's
+behalf; just run the command and let them finish it:
 
 ```bash
 mcp-publisher login github        # device-code flow, ~1hr JWT lifetime
+```
+
+Then, from the directory containing `server.json` (it reads from the
+current directory):
+
+```bash
 mcp-publisher publish --dry-run   # validate first
 mcp-publisher publish
 ```
@@ -142,10 +151,17 @@ npm install -g smithery@latest
 
 npx @anthropic-ai/mcpb validate manifest.json
 npx @anthropic-ai/mcpb pack . <package-name>.mcpb
+```
 
-smithery auth login   # opens a browser URL, not device-code
-# note the printed "Namespace" (org-scoped) — publish needs <namespace>/<name>
+`smithery auth login` opens a browser-based login (not device-code) and
+blocks until the user completes it there — same rule as npm/mcp-publisher:
+don't assume a session from an earlier run is still valid, and don't try
+to complete the browser step yourself. Run it, let the user finish it,
+then note the printed "Namespace" (org-scoped) — publish needs
+`<namespace>/<name>`, not just the package name:
 
+```bash
+smithery auth login
 smithery mcp publish <package-name>.mcpb -n <namespace>/<package-name>
 ```
 
