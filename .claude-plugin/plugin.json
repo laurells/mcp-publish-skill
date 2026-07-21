@@ -1,0 +1,7 @@
+{
+  "name": "mcp-publish-skill",
+  "description": "Claude Code skill encoding the exact steps to release an MCP server that lives in a private monorepo but publishes from a public mirror repo to npm, the official MCP Registry, and Smithery.",
+  "author": {
+    "name": "Laurels Echichinwo"
+  }
+}
