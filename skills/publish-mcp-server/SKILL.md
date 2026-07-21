@@ -44,19 +44,44 @@ not as settled conclusions.
    version` (if the name is already known) to see whether this is a first
    publish or a version bump, and whether the local `version` in
    `package.json` is ahead of what's live.
+4. **What transport does the server use?** Local stdio (spawned via
+   `npx`/`node`, no public URL) or a hosted remote HTTP endpoint? Check
+   the server's own README/config for how clients actually connect to it.
+   This decides which Smithery path applies in Step 4. If it's not
+   obvious, this is one of the things to ask about in the single gate
+   below — don't guess it from what's common in older docs.
 
 Only proceed to the steps below once you know: which directory to publish
-from, whether any sync/build step precedes it, and what the current live
-version is.
+from, whether any sync/build step precedes it, what the current live
+version is, and the server's transport.
 
-**Stop here and get explicit go-ahead from the user before running any
-publish command in steps 2–4** (`npm publish`, `mcp-publisher publish`,
-`smithery mcp publish`). Do not treat a general "publish this" request as
-blanket approval to run all three unattended — these are public,
-hard-to-reverse actions (npm blocks unpublishing a version after 72 hours;
-MCP Registry/Smithery listings have no clean delete either), so get the
-go-ahead for *this specific release* and then proceed; don't ask and then
-run the commands regardless of the answer.
+**Stop here — one consolidated round of questions, then one explicit
+go-ahead, before touching Steps 2–5. Ask all of this together, don't
+re-ask it piecemeal as you reach each step:**
+
+1. **Scope** — which destinations does this release cover? npm (Step 2)
+   is assumed; confirm whether the MCP Registry (Step 3), Smithery
+   (Step 4), and/or the one-time "other listings" (Step 5) are in scope
+   for this release. Treat silence on Registry/Smithery/Step 5 as **no**,
+   not as implied yes.
+2. **MCP Registry login method** (only if Registry is in scope) — GitHub
+   is the default `mcp-publisher` login this skill assumes; confirm that's
+   right if it's not already obvious.
+3. **Server transport** (only if Smithery is in scope and step 0.4 above
+   didn't already settle it) — remote HTTP URL, or local stdio needing
+   MCPB bundling?
+4. **Go-ahead** — explicit "yes, publish this version" for *this specific
+   release*. These are public, hard-to-reverse actions (npm blocks
+   unpublishing a version after 72 hours; MCP Registry/Smithery listings
+   have no clean delete), so a general "publish this" request earlier in
+   the conversation doesn't count as this go-ahead — get it here, for this
+   release, then proceed without asking again per-destination.
+
+What this gate does **not** cover: the *mechanical* waits inside Steps
+2–4 (completing a browser/device-code login, entering a 2FA code). Those
+are physical actions the user performs in the moment the CLI actually
+prompts for them, not decisions — each step still pauses in place for
+those regardless of what's answered here.
 
 ---
 
@@ -164,14 +189,12 @@ back:**
 
 ## Step 3 — Publish to the official MCP Registry
 
-Not every MCP server needs registry listing. If it's unclear whether the
-user wants this, **stop here and ask before doing any of the below.**
+(Skip this step entirely if Registry wasn't in scope per the Step 0 gate.)
 
 One-time setup: install the `mcp-publisher` CLI. It supports more than one
-login method (`mcp-publisher login --help` lists them) — GitHub is the
-common case and the one shown below. If the user hasn't said which method
-applies, **stop and ask which login method to use** before running the
-command below. Login is an interactive flow (device-code for GitHub) — it
+login method (`mcp-publisher login --help` lists them) — use whichever
+one was confirmed in the Step 0 gate (GitHub is the default this doc
+assumes). Login is an interactive flow (device-code for GitHub) — it
 prints a URL/code and blocks until the user approves it in a browser.
 Don't assume a prior login is still valid, and don't try to complete the
 browser approval on the user's behalf — run the command, then **wait for
@@ -186,67 +209,65 @@ mcp-publisher login github        # device-code flow, ~1hr JWT lifetime
 ```
 
 Then, from the directory containing `server.json` (it reads from the
-current directory):
+current directory), run the dry run — but don't chain straight into the
+real publish after it:
 
 ```bash
-mcp-publisher publish --dry-run   # validate first
-mcp-publisher publish
+mcp-publisher publish --dry-run
 ```
 
-**Verify — don't assume a clean exit means it's listed:**
+**Observed on at least one CLI version, not a documented guarantee:**
+`--dry-run` has been seen to **not** be a true no-op — it can actually
+submit the release. Because of that, treat the two commands as sequential
+with a check in between, never as a fixed pair:
 
 ```bash
 curl -s "https://registry.modelcontextprotocol.io/v0/servers?search=<name>"
 ```
 
-Confirm the version in the response actually matches what you just
-published, and that `status` reads `active` rather than something
-pending/rejected. Only report the registry step as done once you've seen
-this response, not just the CLI's exit code.
+- If the version you just bumped to is **already listed** with `status:
+  active`, the dry-run submitted it — you're done. Do **not** run
+  `mcp-publisher publish`; it will 400 with "cannot publish duplicate
+  version."
+- If it's **not listed yet**, the dry-run only validated. Proceed:
+
+```bash
+mcp-publisher publish
+```
+
+Then re-run the same `curl` check above to confirm the real publish
+landed — don't report this step done on the CLI's exit code alone.
 
 **If `mcp-publisher publish` fails:**
 
 | Error | Likely cause | Recovery |
 |---|---|---|
-| `400 cannot publish duplicate version` | Either the version genuinely wasn't bumped, or (see the `--dry-run` gotcha below) a prior dry-run already submitted this version. | Check `GET https://registry.modelcontextprotocol.io/v0/servers?search=<name>` for what's actually live, bump past it if needed, retry. |
+| `400 cannot publish duplicate version` | Either the version genuinely wasn't bumped, or the dry-run above already submitted it. | Check the registry API for what's actually live; if it's already there at the right version, this isn't a failure — stop, you're done. Otherwise bump past it and retry. |
 | `401 token is expired` | The device-code login session (~1hr, per the observation above) has lapsed. | Re-run `mcp-publisher login github`, wait for the user to complete the browser approval, retry. |
 | Validation error naming a specific `server.json` field | The file doesn't conform to the registry schema (`https://static.modelcontextprotocol.io/schemas/...`). | Fix the specific field the error names — don't guess at unrelated fields. |
 | `403` / naming/ownership error on the `name` field | `server.json`'s `name` doesn't match the authenticated identity (e.g. not namespaced to this GitHub user/org, or someone else already owns that namespace segment). | This is an identity/ownership issue, not a retry-able one — **stop and tell the user**; they need to either fix the namespace to match their own account or resolve org access. |
 
-**Known gotchas:**
-- **Observed on at least one CLI version, not a documented guarantee:**
-  `--dry-run` has been seen to **not** be a true no-op — it can actually
-  submit the publish. Until you've confirmed otherwise for the CLI
-  version in front of you, don't dry-run and then publish again assuming
-  a clean second run.
-- **Documented registry rule (fact, not heuristic):** if auth is via
-  GitHub, the `name` field in `server.json` must be namespaced
-  `io.github.<github-username>/...` (or a verified org equivalent) — the
-  registry ties naming to verified GitHub identity.
+**Known gotcha (documented registry rule — fact, not heuristic):** if
+auth is via GitHub, the `name` field in `server.json` must be namespaced
+`io.github.<github-username>/...` (or a verified org equivalent) — the
+registry ties naming to verified GitHub identity.
 
 ## Step 4 — Publish/update on Smithery
 
-If it's unclear whether the user wants Smithery listed, **stop here and
-ask before spending effort on it.**
+(Skip this step entirely if Smithery wasn't in scope per the Step 0 gate.)
 
 Smithery's `mcp publish` command only accepts a URL (hosted/remote
-servers) or an **MCPB bundle** — never a raw `npx` command.
-
-**Check the server's actual transport before picking a path** (step 0
-territory, revisited here): if the server already runs as a hosted remote
-HTTP endpoint, publish that URL directly and skip bundling entirely —
+servers) or an **MCPB bundle** — never a raw `npx` command. Use the
+transport confirmed in the Step 0 gate to pick a path: if it's a hosted
+remote HTTP endpoint, publish that URL directly and skip bundling
+entirely —
 
 ```bash
 smithery mcp publish https://your-server-url
 ```
 
-Only fall through to MCPB packaging below if the server is genuinely local
-stdio (spawned via `npx`/`node`, no public URL). If the transport isn't
-clear from step 0, **stop here and ask the user which one applies before
-picking a path** — don't default to stdio just because it's the common
-case in older docs.
-
-For a local stdio server, package it as `.mcpb` first:
+Otherwise (local stdio, spawned via `npx`/`node`, no public URL), package
+it as `.mcpb` first:
 
 ```bash
 # one-time installs
@@ -314,9 +335,8 @@ the session's gone stale).
 
 ## Step 5 — Other listings (one-time, not per-release, and optional)
 
-**Stop — do not pursue any of these unless the user has explicitly asked
-for broader listing.** They're not part of a routine release, so treat
-silence on this as "no," not as implied consent:
+(Skip this step entirely unless "other listings" was confirmed in scope
+per the Step 0 gate — they're not part of a routine release.)
 
 - **PulseMCP** — no action needed if already on the official MCP Registry
   (step 3); it syncs from there on its own schedule.
@@ -334,14 +354,18 @@ silence on this as "no," not as implied consent:
 
 ## Checklist
 
-1. Confirm the actual publish location and process (step 0) — don't guess.
-2. Bump `version` (patch/minor/major per semver + the actual change) and
+1. Determine setup facts (step 0): publish location/sync, live version,
+   transport — don't guess.
+2. Consolidated gate (end of step 0): scope, registry login method,
+   transport (if not already settled), and go-ahead — asked once, together.
+3. Bump `version` (patch/minor/major per semver + the actual change) and
    `server.json` if present, sync if step 0 showed a sync step exists.
-3. Pre-flight checks, then `npm publish`, then verify with
+4. Pre-flight checks, then `npm publish`, then verify with
    `npm view <package-name> version` — don't take a clean exit as proof.
-4. `mcp-publisher publish`, only if registry listing applies, then verify
-   against the registry API — not just the CLI's exit code.
-5. Smithery bundle rebuild + `smithery mcp publish`, only if requested,
-   then verify via the Smithery registry API or releases page (not
-   `smithery mcp search`, which lags).
-6. Skip step 5's other listings unless the user asks for them.
+5. If Registry was in scope: dry-run, check the registry API *before*
+   deciding whether to run the plain `publish`, then verify again after.
+6. If Smithery was in scope: URL-publish (remote) or MCPB bundle+publish
+   (local), then verify via the registry API/releases page — not
+   `smithery mcp search`, which lags.
+7. If "other listings" was in scope: work through step 5's list. Otherwise
+   stop here.
