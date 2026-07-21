@@ -99,6 +99,17 @@ Unscoped package names publish public by default — no `--access public`
 needed. Scoped packages (`@org/name`) meant to be public need
 `--access public` explicitly.
 
+**If `npm publish` fails, don't retry blindly — read what actually came
+back:**
+
+| Error | Likely cause | Recovery |
+|---|---|---|
+| `403 ... cannot publish over the previously published version` | The version in `package.json` wasn't actually bumped past what's live (or someone else published that version number first). | Re-check `npm view <package-name> version`, bump past it, retry. Not an auth or permissions problem — don't re-login in response to this one. |
+| `402 Payment Required` | Usually a scoped package being published private on an org that needs a paid plan for private packages. | If it's meant to be public, add `--access public` and retry. If it's genuinely meant to be private, this is a billing decision — **stop and tell the user**, don't try to route around it. |
+| `EOTP` / "This operation requires a one-time password" | Two-factor auth is enabled on the npm account. | **Stop and ask the user for their current 2FA code**, then retry as `npm publish --otp=<code>`. Never ask them to disable 2FA to make this easier. |
+| `403 ... not in this package's collaborator list` / `E403` on an existing package | The authenticated user isn't a listed maintainer/owner of that package name. | This is an ownership/access problem, not something to script around — **stop and tell the user**, they need to be added as a collaborator (`npm owner add`) by someone who already has access, or use a different package name. |
+| `401` / `ENEEDAUTH` | Not actually logged in despite `npm whoami` having passed earlier (session can expire mid-session). | Re-run `npm whoami`; if it now fails, go back to the login step above. |
+
 ## Step 3 — Publish to the official MCP Registry
 
 Not every MCP server needs registry listing. If it's unclear whether the
@@ -130,19 +141,25 @@ mcp-publisher publish --dry-run   # validate first
 mcp-publisher publish
 ```
 
+**If `mcp-publisher publish` fails:**
+
+| Error | Likely cause | Recovery |
+|---|---|---|
+| `400 cannot publish duplicate version` | Either the version genuinely wasn't bumped, or (see the `--dry-run` gotcha below) a prior dry-run already submitted this version. | Check `GET https://registry.modelcontextprotocol.io/v0/servers?search=<name>` for what's actually live, bump past it if needed, retry. |
+| `401 token is expired` | The device-code login session (~1hr, per the observation above) has lapsed. | Re-run `mcp-publisher login github`, wait for the user to complete the browser approval, retry. |
+| Validation error naming a specific `server.json` field | The file doesn't conform to the registry schema (`https://static.modelcontextprotocol.io/schemas/...`). | Fix the specific field the error names — don't guess at unrelated fields. |
+| `403` / naming/ownership error on the `name` field | `server.json`'s `name` doesn't match the authenticated identity (e.g. not namespaced to this GitHub user/org, or someone else already owns that namespace segment). | This is an identity/ownership issue, not a retry-able one — **stop and tell the user**; they need to either fix the namespace to match their own account or resolve org access. |
+
 **Known gotchas:**
 - **Observed on at least one CLI version, not a documented guarantee:**
   `--dry-run` has been seen to **not** be a true no-op — it can actually
   submit the publish. Until you've confirmed otherwise for the CLI
   version in front of you, don't dry-run and then publish again assuming
-  a clean second run; the second call may 400 with "cannot publish
-  duplicate version."
+  a clean second run.
 - **Documented registry rule (fact, not heuristic):** if auth is via
   GitHub, the `name` field in `server.json` must be namespaced
   `io.github.<github-username>/...` (or a verified org equivalent) — the
   registry ties naming to verified GitHub identity.
-- A 401 "token is expired" means re-run `mcp-publisher login github` and
-  retry.
 
 ## Step 4 — Publish/update on Smithery
 
@@ -209,6 +226,15 @@ To republish a future version: rebuild, re-run `npm install --omit=dev` in
 the bundle's dir, bump `version` in both `manifest.json` and the bundle's
 `package.json`, re-pack, re-run `smithery mcp publish` (re-auth first if
 the session's gone stale).
+
+**If bundling or publish fails:**
+
+| Error | Likely cause | Recovery |
+|---|---|---|
+| `mcpb validate` reports a schema error | `manifest.json` is missing a required field or has the wrong shape for a `user_config` entry. | Fix the exact field the validator names — check `references/mcpb` spec fields (`type`/`title`/`description`/`required`/`sensitive`/`default`) rather than guessing. |
+| `smithery mcp publish` returns an auth/session error | The browser login session has gone stale (no fixed lifetime observed — treat any auth error here as "re-auth," not a bug). | Re-run `smithery auth login`, wait for the user to finish it, retry. |
+| Publish rejected for namespace mismatch | The `-n <namespace>/<name>` flag doesn't match the namespace `smithery auth login` actually printed for this account. | Re-check the printed namespace from the login step; don't guess it from the npm package name. |
+| Version conflict on republish | `version` in `manifest.json` and/or the bundle's `package.json` wasn't bumped before re-packing. | Bump both, re-pack, retry. |
 
 `smithery mcp search` can lag before showing a freshly-published server —
 verify via the registry API or
