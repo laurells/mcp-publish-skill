@@ -21,6 +21,11 @@ Once installed, Claude will pull in the skill automatically when you ask
 it to publish or release an MCP server — see
 `skills/publish-mcp-server/SKILL.md` for the full step-by-step process:
 first confirming how *this* project actually publishes (single repo vs.
-some other flow — never assumed), then the version-bump ordering, the
-npm/registry/Smithery publish commands, and known gotchas (dry-run not
-being a true no-op, token expiry, namespace requirements, etc.).
+some other flow — never assumed), then the version-bump ordering and the
+npm/registry/Smithery publish commands, with one consolidated
+confirmation gate up front rather than scattered asks.
+
+`SKILL.md` itself stays lean — full setup detail and per-destination error
+tables (dry-run quirks, token expiry, namespace requirements, 2FA, billing
+errors, etc.) live in `skills/publish-mcp-server/references/` and are
+pulled in only when a check actually needs them.
