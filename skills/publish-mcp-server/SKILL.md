@@ -62,11 +62,30 @@ run the commands regardless of the answer.
 
 ## Step 1 — Bump the version
 
-Bump `version` in `package.json`. If the package also ships a
-`server.json` (used by the official MCP Registry), bump its `version` field
-*and* the matching `packages[].version` field to the same value — the
-registry rejects a `server.json` whose version doesn't match what npm
-actually has.
+**Pick patch/minor/major by semver rules applied to the actual change, not
+by default.** Don't reach for a patch bump out of habit — figure out which
+level is correct, then confirm it if there's any ambiguity:
+
+- **Patch** (`x.y.Z`) — bug fixes, docs, internal refactors; no change to
+  the tool/API surface a client would notice.
+- **Minor** (`x.Y.z`) — new tools, new optional parameters, new
+  capabilities — backwards-compatible additions.
+- **Major** (`X.y.z`) — anything that breaks an existing client: a
+  removed/renamed tool, a required-parameter change, a changed response
+  shape, a changed transport/auth requirement.
+
+If the user has said what kind of change this is ("just a bugfix",
+"I added a new tool"), map that to the semver level above rather than
+re-deriving it. If they haven't, and it's not obvious from the actual
+diff, **stop and ask which level applies** — don't guess silently, since
+picking the wrong level here is exactly the kind of inconsistency this
+skill exists to prevent.
+
+Once the level is decided: bump `version` in `package.json` accordingly.
+If the package also ships a `server.json` (used by the official MCP
+Registry), bump its `version` field *and* the matching
+`packages[].version` field to the same value — the registry rejects a
+`server.json` whose version doesn't match what npm actually has.
 
 If step 0 revealed a sync step (e.g. a monorepo package copied into a
 separate release repo), do that sync now, from source of truth to release
