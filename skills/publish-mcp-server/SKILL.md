@@ -21,18 +21,20 @@ that reality.
 ## Step 0 — Determine the actual setup (never assume)
 
 Before touching anything, establish facts about *this* project instead of
-guessing:
+guessing. Where a check below only yields a heuristic rather than a
+guarantee, that's called out explicitly — treat those as evidence to weigh,
+not as settled conclusions.
 
 1. **Where does `npm publish` actually run from?** Find the package's
    `package.json` and check its `repository.url`. Compare that to
    `git remote -v` in the current checkout.
-   - If they match (or there's no `repository` field), this is almost
-     certainly a single-repo setup — publish straight from here.
-   - If they differ, this package's source may live somewhere other than
-     where it gets published from (e.g. a monorepo package that's synced
-     to a separate public repo before release). **Ask the user** to
-     confirm the actual release flow rather than guessing — don't invent
-     a mirror-sync step that doesn't exist, and don't skip one that does.
+   - **Heuristic, not proof:** if they match (or there's no `repository`
+     field), that's evidence — not confirmation — of a single-repo setup.
+     A mismatch is the same: suggestive of a mirror/sync setup, not proof
+     one exists (the field could just be stale or wrong). Either way,
+     **ask the user** to confirm the actual release flow rather than
+     concluding it from this signal alone — don't invent a mirror-sync
+     step that doesn't exist, and don't skip one that does.
 2. **Is there existing release documentation?** Check the package's own
    `README.md`, a `CONTRIBUTING.md`, or a `docs/` folder for anything
    describing how past releases were done. Trust that over any assumption.
@@ -104,9 +106,11 @@ login method (`mcp-publisher login --help` lists them) — GitHub is the
 common case and the one shown below, but don't assume it's the one this
 user wants without checking. Login is an interactive flow (device-code for
 GitHub) — it prints a URL/code and blocks until the user approves it in a
-browser. Don't assume a prior login is still valid (the GitHub JWT is only
-~1hr-lived) and don't try to complete the browser approval on the user's
-behalf; just run the command and let them finish it:
+browser. Don't assume a prior login is still valid, and don't try to
+complete the browser approval on the user's behalf; just run the command
+and let them finish it. (**Observed, not a documented guarantee:** the
+GitHub JWT has been seen to expire after ~1hr — treat that as a rough
+signal for when to expect re-login, not a hard number to code against.)
 
 ```bash
 mcp-publisher login github        # device-code flow, ~1hr JWT lifetime
@@ -121,13 +125,16 @@ mcp-publisher publish
 ```
 
 **Known gotchas:**
-- `--dry-run` has been observed to **not** be a true no-op on some CLI
-  versions — it can actually submit the publish. Don't dry-run and then
-  publish again expecting a clean second run; the second call may 400
-  with "cannot publish duplicate version."
-- If auth is via GitHub, the `name` field in `server.json` must be
-  namespaced `io.github.<github-username>/...` (or a verified org
-  equivalent) — the registry ties naming to verified GitHub identity.
+- **Observed on at least one CLI version, not a documented guarantee:**
+  `--dry-run` has been seen to **not** be a true no-op — it can actually
+  submit the publish. Until you've confirmed otherwise for the CLI
+  version in front of you, don't dry-run and then publish again assuming
+  a clean second run; the second call may 400 with "cannot publish
+  duplicate version."
+- **Documented registry rule (fact, not heuristic):** if auth is via
+  GitHub, the `name` field in `server.json` must be namespaced
+  `io.github.<github-username>/...` (or a verified org equivalent) — the
+  registry ties naming to verified GitHub identity.
 - A 401 "token is expired" means re-run `mcp-publisher login github` and
   retry.
 
