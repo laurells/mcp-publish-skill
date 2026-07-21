@@ -1,5 +1,7 @@
 # mcp-publish-skill
 
+[![skills.sh](https://skills.sh/b/laurells/mcp-publish-skill)](https://skills.sh/laurells/mcp-publish-skill)
+
 A Claude Code skill for releasing an MCP server to npm, the official MCP
 Registry, and Smithery. It doesn't assume any particular repo layout — it
 checks the project's actual publish setup first, then follows the release
@@ -7,7 +9,14 @@ steps against that reality.
 
 ## Install
 
-Add this repo as a Claude Code plugin marketplace, or copy
+Via the [skills.sh](https://skills.sh) CLI (works across Claude Code and
+70+ other agents):
+
+```bash
+npx skills add laurells/mcp-publish-skill --skill publish-mcp-server
+```
+
+Or add this repo as a Claude Code plugin marketplace, or copy
 `skills/publish-mcp-server/` into your project's `.claude/skills/`.
 
 ```bash
