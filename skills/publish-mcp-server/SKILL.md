@@ -141,6 +141,16 @@ Unscoped package names publish public by default — no `--access public`
 needed. Scoped packages (`@org/name`) meant to be public need
 `--access public` explicitly.
 
+**Verify — don't assume `npm publish` exiting 0 means it's live:**
+
+```bash
+npm view <package-name> version
+```
+
+Confirm this actually returns the version you just bumped to, not the
+prior one (registries can lag briefly, and a silent partial failure is
+possible). Only report the npm step as done once this matches.
+
 **If `npm publish` fails, don't retry blindly — read what actually came
 back:**
 
@@ -182,6 +192,17 @@ current directory):
 mcp-publisher publish --dry-run   # validate first
 mcp-publisher publish
 ```
+
+**Verify — don't assume a clean exit means it's listed:**
+
+```bash
+curl -s "https://registry.modelcontextprotocol.io/v0/servers?search=<name>"
+```
+
+Confirm the version in the response actually matches what you just
+published, and that `status` reads `active` rather than something
+pending/rejected. Only report the registry step as done once you've seen
+this response, not just the CLI's exit code.
 
 **If `mcp-publisher publish` fails:**
 
@@ -264,6 +285,19 @@ smithery auth login
 smithery mcp publish <package-name>.mcpb -n <namespace>/<package-name>
 ```
 
+**Verify — don't assume the CLI's exit code is the last word:**
+
+```bash
+curl -s "https://registry.smithery.ai/servers/<namespace>/<name>"
+```
+
+`smithery mcp search` specifically **lags** and returning nothing there is
+not evidence of a failed publish — don't use it as the check. Use the
+registry API above, or open
+`https://smithery.ai/servers/<namespace>/<name>/releases` directly, and
+confirm the version you just published actually shows up before reporting
+this step done.
+
 To republish a future version: rebuild, re-run `npm install --omit=dev` in
 the bundle's dir, bump `version` in both `manifest.json` and the bundle's
 `package.json`, re-pack, re-run `smithery mcp publish` (re-auth first if
@@ -277,11 +311,6 @@ the session's gone stale).
 | `smithery mcp publish` returns an auth/session error | The browser login session has gone stale (no fixed lifetime observed — treat any auth error here as "re-auth," not a bug). | Re-run `smithery auth login`, wait for the user to finish it, retry. |
 | Publish rejected for namespace mismatch | The `-n <namespace>/<name>` flag doesn't match the namespace `smithery auth login` actually printed for this account. | Re-check the printed namespace from the login step; don't guess it from the npm package name. |
 | Version conflict on republish | `version` in `manifest.json` and/or the bundle's `package.json` wasn't bumped before re-packing. | Bump both, re-pack, retry. |
-
-`smithery mcp search` can lag before showing a freshly-published server —
-verify via the registry API or
-`https://smithery.ai/servers/<namespace>/<name>/releases` instead of
-assuming a failed publish.
 
 ## Step 5 — Other listings (one-time, not per-release, and optional)
 
@@ -306,9 +335,13 @@ silence on this as "no," not as implied consent:
 ## Checklist
 
 1. Confirm the actual publish location and process (step 0) — don't guess.
-2. Bump `version` (and `server.json` if present), sync if step 0 showed a
-   sync step exists.
-3. `npm publish`.
-4. `mcp-publisher publish`, only if registry listing applies.
-5. Smithery bundle rebuild + `smithery mcp publish`, only if requested.
+2. Bump `version` (patch/minor/major per semver + the actual change) and
+   `server.json` if present, sync if step 0 showed a sync step exists.
+3. Pre-flight checks, then `npm publish`, then verify with
+   `npm view <package-name> version` — don't take a clean exit as proof.
+4. `mcp-publisher publish`, only if registry listing applies, then verify
+   against the registry API — not just the CLI's exit code.
+5. Smithery bundle rebuild + `smithery mcp publish`, only if requested,
+   then verify via the Smithery registry API or releases page (not
+   `smithery mcp search`, which lags).
 6. Skip step 5's other listings unless the user asks for them.
