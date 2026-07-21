@@ -54,10 +54,25 @@ not as settled conclusions.
    This decides which Smithery path applies in Step 4. If it's not
    obvious, this is one of the things to ask about in the single gate
    below — don't guess it from what's common in older docs.
+5. **What semver level does this change need?** Patch/minor/major, per
+   semver applied to the actual change — not a default:
+   - **Patch** (`x.y.Z`) — bug fixes, docs, internal refactors; no change
+     to the tool/API surface a client would notice.
+   - **Minor** (`x.Y.z`) — new tools, new optional parameters, new
+     capabilities — backwards-compatible additions.
+   - **Major** (`X.y.z`) — anything that breaks an existing client: a
+     removed/renamed tool, a required-parameter change, a changed
+     response shape, a changed transport/auth requirement.
+   If the user has already said what kind of change this is ("just a
+   bugfix", "I added a new tool"), map that to the level above. If it
+   isn't obvious from the actual diff, this is one of the things to
+   confirm in the gate below — don't guess silently, since picking the
+   wrong level here is exactly the kind of inconsistency this skill
+   exists to prevent.
 
 Only proceed to the steps below once you know: which directory to publish
 from, whether any sync/build step precedes it, what the current live
-version is, and the server's transport.
+version is, the server's transport, and the semver level for this release.
 
 **Stop here — one consolidated round of questions, then one explicit
 go-ahead, before touching Steps 2–5. Ask all of this together, don't
@@ -68,13 +83,15 @@ re-ask it piecemeal as you reach each step:**
    (Step 4), and/or the one-time "other listings" (Step 5) are in scope
    for this release. Treat silence on Registry/Smithery/Step 5 as **no**,
    not as implied yes.
-2. **MCP Registry login method** (only if Registry is in scope) — GitHub
+2. **Semver level** (only if step 0.5 above didn't already settle it) —
+   patch, minor, or major?
+3. **MCP Registry login method** (only if Registry is in scope) — GitHub
    is the default `mcp-publisher` login this skill assumes; confirm that's
    right if it's not already obvious.
-3. **Server transport** (only if Smithery is in scope and step 0.4 above
+4. **Server transport** (only if Smithery is in scope and step 0.4 above
    didn't already settle it) — remote HTTP URL, or local stdio needing
    MCPB bundling?
-4. **Go-ahead** — explicit "yes, publish this version" for *this specific
+5. **Go-ahead** — explicit "yes, publish this version" for *this specific
    release*. These are public, hard-to-reverse actions (npm blocks
    unpublishing a version after 72 hours; MCP Registry/Smithery listings
    have no clean delete), so a general "publish this" request earlier in
@@ -91,27 +108,9 @@ those regardless of what's answered here.
 
 ## Step 1 — Bump the version
 
-**Pick patch/minor/major by semver rules applied to the actual change, not
-by default.** Don't reach for a patch bump out of habit — figure out which
-level is correct, then confirm it if there's any ambiguity:
-
-- **Patch** (`x.y.Z`) — bug fixes, docs, internal refactors; no change to
-  the tool/API surface a client would notice.
-- **Minor** (`x.Y.z`) — new tools, new optional parameters, new
-  capabilities — backwards-compatible additions.
-- **Major** (`X.y.z`) — anything that breaks an existing client: a
-  removed/renamed tool, a required-parameter change, a changed response
-  shape, a changed transport/auth requirement.
-
-If the user has said what kind of change this is ("just a bugfix",
-"I added a new tool"), map that to the semver level above rather than
-re-deriving it. If they haven't, and it's not obvious from the actual
-diff, **stop and ask which level applies** — don't guess silently, since
-picking the wrong level here is exactly the kind of inconsistency this
-skill exists to prevent.
-
-Once the level is decided: bump `version` in `package.json` accordingly.
-If the package also ships a `server.json` (used by the official MCP
+Using the semver level determined in Step 0 (and confirmed in the gate,
+if it wasn't obvious), bump `version` in `package.json` accordingly. If
+the package also ships a `server.json` (used by the official MCP
 Registry), bump its `version` field *and* the matching
 `packages[].version` field to the same value — the registry rejects a
 `server.json` whose version doesn't match what npm actually has.
@@ -149,10 +148,11 @@ If that errors, **stop here and tell the user to log in** or configure a
 token — don't authenticate on their behalf (`references/npm-publish.md`
 has the exact commands). Wait for them to confirm before continuing.
 
-From the directory established in step 0:
+The pre-flight `npm run build` above already produced the build this
+publishes — don't build again here. From the directory established in
+step 0:
 
 ```bash
-npm run build   # if the package has a build step
 npm publish
 ```
 
@@ -231,9 +231,13 @@ endpoint, publish that URL directly and skip bundling entirely —
 smithery mcp publish https://your-server-url
 ```
 
-Otherwise (local stdio), package it as `.mcpb` first — see
-`references/smithery.md` for the full bundling steps and `manifest.json`
-field requirements:
+Otherwise (local stdio): **stop and load `references/smithery.md` in full
+before writing `manifest.json` or running anything below.** It's not
+optional background reading — it lists the required `manifest.json`
+fields (`user_config` entries, `sensitive` flags, entry-point wiring), and
+a bundle built without them fails `mcpb validate` or, worse, silently
+ships without required config. Once you've read it and built
+`manifest.json` accordingly:
 
 ```bash
 npx @anthropic-ai/mcpb validate manifest.json
@@ -270,17 +274,21 @@ awesome-mcp-servers submission details.
 ## Checklist
 
 1. Determine setup facts (step 0): publish location/sync, live version,
-   transport — don't guess.
-2. Consolidated gate (end of step 0): scope, registry login method,
-   transport (if not already settled), and go-ahead — asked once, together.
-3. Bump `version` (patch/minor/major per semver + the actual change) and
-   `server.json` if present, sync if step 0 showed a sync step exists.
-4. Pre-flight checks, then `npm publish`, then verify with
-   `npm view <package-name> version` — don't take a clean exit as proof.
+   transport, semver level — don't guess.
+2. Consolidated gate (end of step 0): scope, semver level (if not already
+   settled), registry login method, transport (if not already settled),
+   and go-ahead — asked once, together.
+3. Bump `version` using the semver level from the gate, and `server.json`
+   if present; sync if step 0 showed a sync step exists.
+4. Pre-flight checks (build happens here, once), then `npm publish`
+   (no rebuild), then verify with `npm view <package-name> version` —
+   don't take a clean exit as proof.
 5. If Registry was in scope: dry-run, check the registry API *before*
    deciding whether to run the plain `publish`, then verify again after.
-6. If Smithery was in scope: URL-publish (remote) or MCPB bundle+publish
-   (local), then verify via the registry API/releases page — not
+6. If Smithery was in scope and it's local stdio: load
+   `references/smithery.md` before writing `manifest.json` — not
+   optional. Then URL-publish (remote) or MCPB bundle+publish (local),
+   and verify via the registry API/releases page — not
    `smithery mcp search`, which lags.
 7. If "other listings" was in scope: work through step 5's list. Otherwise
    stop here.
